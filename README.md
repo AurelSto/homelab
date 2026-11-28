@@ -30,14 +30,17 @@ homelab/
 │   ├── stirling-pdf/      # Local PDF utility toolkit
 │   ├── uptime-kuma/       # Uptime monitoring with push alerts
 │   └── website-tunnel/    # Nginx static server + Cloudflare Tunnel agent stack
-└── systemd/               # Host-level systemd overrides (Docker waits for Tailscale at boot)
+├── systemd/               # Host-level systemd overrides (Docker waits for Tailscale at boot)
+└── docs/security/         # Shared repository security guidance
 ```
 
 AnythingLLM and its Ollama setup live in a separate repository: [AurelSto/local-ai](https://github.com/AurelSto/local-ai).
 
+The [local-ai-dev](https://github.com/AurelSto/local-ai-dev) repository extends the shared AI backend with IDE integration, coding models and development automation.
+
 ## Services & Ports
 
-Published ports are bound to the host's Tailscale address (`<tailscale-ip>`), so they are not reachable from the LAN or the internet. Services with no published port are reachable only inside the Docker network.
+Published container ports are configured to bind to the host's Tailscale address (`<tailscale-ip>`), rather than LAN or public interfaces. Services without published ports use internal Docker networking or explicitly configured ingress paths. These settings describe intended exposure, not independently verified network isolation.
 
 | Service | Container Name | Published Binding | Access Method | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
@@ -53,19 +56,28 @@ Published ports are bound to the host's Tailscale address (`<tailscale-ip>`), so
 
 ## Security
 
-This stack enforces strict network isolation via Tailscale VPN and container permission hardening. For details on ingress restrictions and storage integrity policies, please see [SECURITY.md](./SECURITY.md).
+This stack uses Tailscale-bound services, host firewall rules and container permission controls to restrict intended exposure. For details on ingress restrictions and storage integrity policies, please see [SECURITY.md](./SECURITY.md).
 
 Summary of the current posture:
 
 - No router port forwards; the public site is reached through an outbound Cloudflare Tunnel.
 - Every published container port is bound to the Tailscale address.
-- UFW denies incoming traffic by default and allows `tailscale0`; Ollama (`11434`) is also allowed from the AnythingLLM Docker subnet only. Docker bypasses UFW for published ports, so those are restricted by their bind address.
-- SSH is key-only, restricted with `AllowUsers`, and reachable only over Tailscale.
+- UFW denies incoming traffic by default and generally allows `tailscale0`. Ollama (`11434`) is additionally allowed from the AnythingLLM Docker subnet. Docker-published ports rely on their configured bind addresses rather than ordinary UFW input rules.
+- SSH is configured for key-only authentication and restricted with `AllowUsers`; intended remote access is through Tailscale.
 - The data drive mount point is immutable while unmounted, so a missing drive makes containers fail instead of writing to the system drive.
+
+Shared security procedures:
+
+- [Git Credential Management](docs/security/git-credential-management.md)
+- [Git Privacy](docs/security/git-privacy.md)
+- [Secret Scanning](docs/security/secret-scanning.md)
+- [Security Validation](docs/security/security-validation.md)
+
+Independent Tailnet policy, external reachability and Docker isolation testing remain outstanding.
 
 ## Rebuild From Scratch
 
-If you need to redeploy the entire homelab environment on a fresh Ubuntu host (e.g., lord-of-the-pings), follow these steps:
+If you need to redeploy the entire homelab environment on a fresh Ubuntu host, follow these steps:
 
 ### 1. Prerequisites & Dependencies
 Ensure Docker, Docker Compose, and Git are installed on your Ubuntu host:
@@ -93,7 +105,7 @@ sudo usermod -aG docker $USER
 ## Known gaps / roadmap
 
 - [ ] **Backups.** Everything lives on single disks, and Immich's database and the Docker volumes are on the system drive. Plan: nightly restic/Kopia to a second drive plus an offsite copy, including database dumps, with a tested restore.
-- [ ] **Image pinning.** Pinned by digest: Paperless-ngx, Stirling-PDF, Uptime Kuma, Portainer, Valkey, nginx, cloudflared, Caddy, and AnythingLLM (in the `local-ai` repo). Tag only, not yet pinned: Immich (server, machine-learning and Postgres) and Paperless's Postgres and Redis. Next: add Renovate for update PRs.
+- [ ] **Image pinning.** Pinned by digest: Paperless-ngx, Stirling-PDF, Uptime Kuma, Portainer, Valkey, nginx, cloudflared, and Caddy. The local-ai reference Compose file specifies an AnythingLLM digest, but the inspected running container was created using the latest tag. Live deployment pinning remains unverified. Tag only, not yet pinned: Immich (server, machine-learning and Postgres) and Paperless's Postgres and Redis. Next: add Renovate for update PRs.
 - [x] **Tunnel token** moved out of git and rotated (kept in the Portainer-managed stack's environment files on the host).
 - [x] **Monitoring.** Uptime Kuma with push alerts is running. Still to do: monitors for Ollama and SSH, an external check that does not depend on the server, and resource monitoring.
 - [ ] **Encrypted data drive** (LUKS) with a boot-time unlock strategy.

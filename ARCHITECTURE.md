@@ -47,7 +47,7 @@ graph TD
     TS_Client -->|Secure Mesh VPN| Kuma
 ```
 
-Public traffic never touches a host port. Cloudflare Tunnel connects outbound to Cloudflare, and `cloudflared`, Caddy and Nginx share the `web_net` bridge network. TLS terminates at Cloudflare; Caddy serves plain HTTP on port 80 inside the Docker network (`:80 { reverse_proxy static_website:80 }`). The other services are not on `web_net`; they are reached only over Tailscale.
+The configured public website ingress path does not require a published host port. Cloudflare Tunnel connects outbound to Cloudflare, and `cloudflared`, Caddy and Nginx share the `web_net` bridge network. TLS terminates at Cloudflare; Caddy serves plain HTTP on port 80 inside the Docker network (`:80 { reverse_proxy static_website:80 }`). The other services are not on `web_net`; their published bindings are intended for Tailnet access.
 
 ## Host
 
@@ -74,7 +74,7 @@ UUID=<data-uuid> /home/frodo/hdd ext4 defaults,nofail 0 2
 
 ## Network and exposure
 
-| Service | Container | Published binding | Reachable from |
+| Service | Container | Published binding | Intended access path |
 | :--- | :--- | :--- | :--- |
 | Immich | `immich_server` | `<tailscale-ip>:2283` | tailnet |
 | Paperless-ngx | `paperless-webserver` | `<tailscale-ip>:8010` | tailnet |
@@ -85,7 +85,7 @@ UUID=<data-uuid> /home/frodo/hdd ext4 defaults,nofail 0 2
 | Caddy | `caddy_proxy` | none | `web_net` only |
 | Nginx | `static_website` | none | `web_net` only |
 | cloudflared | `cloudflare_tunnel` | none | outbound only |
-| Ollama (native) | n/a | `*:11434` | firewall: tailnet and AnythingLLM subnet only |
+| Ollama (native) | n/a | `*:11434` | firewall: general Tailnet allowance and explicit AnythingLLM subnet allowance |
 | Remote desktop (native) | n/a | `*:3389` | firewall: `tailscale0` only |
 
 Supporting containers (PostgreSQL, Redis/Valkey, Immich machine learning) publish no ports.
@@ -114,7 +114,7 @@ AllowUsers frodo
 MaxAuthTries 3
 ```
 
-Port 22 has no firewall rule of its own; it is reachable only through the `tailscale0` allow rule.
+Port 22 has no dedicated firewall allowance; intended remote access is through the general `tailscale0` allow rule.
 
 ## Deployment
 
@@ -135,6 +135,15 @@ curl -sI https://<public-hostname> | head -1
 
 Expected: no container published on `0.0.0.0`, the data drive mounted from its own device, and the public site returning HTTP 200.
 
+The commands above inspect configuration and selected service availability. They do not independently establish external reachability restrictions, effective Tailnet ACLs or grants, or complete Docker network isolation.
+
 ## Known gaps
 
 See the roadmap in [README.md](README.md): backups, remaining image pinning, external uptime checks, disk encryption.
+
+## Related repositories and security guidance
+
+- [Shared AI services](https://github.com/AurelSto/local-ai)
+- [AI development environment](https://github.com/AurelSto/local-ai-dev)
+- [Security policy](SECURITY.md)
+- [Security validation](docs/security/security-validation.md)

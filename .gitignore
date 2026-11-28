@@ -22,3 +22,7 @@ stacks/stirling-pdf/configs/
 stacks/stirling-pdf/customFiles/
 stacks/stirling-pdf/tessdata/
 *.sql
+
+# Public security documentation
+!/docs/security/git-credential-management.md
+!/docs/security/secret-scanning.md

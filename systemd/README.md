@@ -1,12 +1,14 @@
 # systemd overrides
 
-Host-level systemd configuration for `lord-of-the-pings`. These files are copies; the live versions are in `/etc/systemd/system/`.
+Host-level systemd configuration for the reference homelab server. These files are copies; the live versions are in `/etc/systemd/system/`.
 
 ## docker.service.d/tailscale-wait.conf
 
-Makes `docker.service` wait (up to 30 seconds) for the Tailscale IP `100.90.170.107` to appear on `tailscale0` before Docker starts. Without it, containers with ports published on that IP can fail to bind at boot (`cannot assign requested address`).
+Makes `docker.service` wait (up to 30 seconds) for the configured Tailscale IPv4 address (`<tailscale-ip>`) to appear on `tailscale0` before Docker starts. Without it, containers with ports published on that IP can fail to bind at boot (`cannot assign requested address`).
 
 The leading `-` on `ExecStartPre` makes the wait non-fatal, so Docker still starts if Tailscale never comes up.
+
+The checked-in override is deployment-specific. Inspect its configured address and adapt it to the target host before installation. The placeholder above is explanatory; it does not change the actual override.
 
 ### Install
 
