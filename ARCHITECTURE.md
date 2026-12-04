@@ -1,149 +1,145 @@
 # Architecture Overview
 
-Last verified against the running host: 2026-11-20. Placeholders: `<tailscale-ip>` is the host's Tailscale IPv4 address; `<data-uuid>` is the data partition's UUID.
+## System topology
 
-## System Topology & Data Flow
-
-```mermaid
+~~~mermaid
 graph TD
-    subgraph Internet
-        User[External User / Browser]
-        CF_Edge[Cloudflare Edge]
-    end
+    Internet --> CF[Cloudflare Edge]
+    CF --> Tunnel[Cloudflare Tunnel]
 
-    subgraph Tailnet ["Tailscale Network"]
-        TS_Client[Tailscale Remote Client]
-    end
-
-    subgraph Host ["Ubuntu Host (HP ProDesk SFF - i5-9500)"]
-        subgraph WebNet ["Docker web_net bridge (public path, no published ports)"]
-            Tunnel[cloudflare_tunnel container]
-            Caddy[caddy_proxy / Caddy]
-            Nginx[static_website / Nginx]
-            Tunnel -->|HTTP / Internal| Caddy
-            Caddy -->|HTTP Routing| Nginx
+    subgraph Host["Ubuntu Host"]
+        subgraph WebNet["Docker web_net"]
+            Tunnel --> Caddy
+            Caddy --> Nginx
         end
 
-        subgraph Private ["Containerized services (published on the Tailscale address only)"]
-            Immich["Immich Photo Stack :2283"]
-            Paperless["Paperless-ngx Stack :8010"]
-            Stirling["Stirling-PDF :8080"]
-            AnythingLLM["AnythingLLM Workspace :3001"]
-            Portainer["Portainer CE :9443"]
-            Kuma["Uptime Kuma :3002"]
+        subgraph Private["Private Docker Services"]
+            Immich
+            Paperless
+            Stirling[Stirling-PDF]
+            AnythingLLM
+            Portainer
+            Kuma[Uptime Kuma]
         end
 
-        Ollama["Ollama (native systemd) :11434"]
-        AnythingLLM -->|"host.docker.internal"| Ollama
+        Ollama["Native Ollama :11434"]
+        SSH["OpenSSH :22"]
+        AnythingLLM --> Ollama
     end
 
-    User -->|HTTPS / Domain| CF_Edge
-    CF_Edge -->|Cloudflare Tunnel| Tunnel
-    TS_Client -->|Secure Mesh VPN| Immich
-    TS_Client -->|Secure Mesh VPN| Paperless
-    TS_Client -->|Secure Mesh VPN| Stirling
-    TS_Client -->|Secure Mesh VPN| AnythingLLM
-    TS_Client -->|Secure Mesh VPN| Portainer
-    TS_Client -->|Secure Mesh VPN| Kuma
-```
+    Client[Authorized Tailnet Client] --> Private
+    Client --> SSH
+~~~
 
-The configured public website ingress path does not require a published host port. Cloudflare Tunnel connects outbound to Cloudflare, and `cloudflared`, Caddy and Nginx share the `web_net` bridge network. TLS terminates at Cloudflare; Caddy serves plain HTTP on port 80 inside the Docker network (`:80 { reverse_proxy static_website:80 }`). The other services are not on `web_net`; their published bindings are intended for Tailnet access.
+The public website uses an outbound Cloudflare Tunnel. TLS terminates at Cloudflare, while Caddy forwards HTTP traffic to Nginx over the dedicated Docker network.
+
+Private applications are accessed through Tailscale.
 
 ## Host
 
-| Item | Value |
-| :--- | :--- |
-| Hardware | HP ProDesk SFF, Intel Core i5-9500, 16 GB DDR4 |
-| OS | Ubuntu Linux, single boot |
+| Component | Configuration |
+|---|---|
+| Hardware | HP ProDesk 400 G6 SFF |
+| CPU | Intel Core i5-9500 |
+| RAM | 32 GB DDR4 |
+| GPU | Integrated Intel UHD 630; AI inference is CPU-only |
+| Operating system | Ubuntu 26.04.1 LTS |
 | System drive | 256 GB NVMe, ext4 |
-| Data drive | 500 GB HDD, single ext4 partition, label `data` |
-| Patching | `unattended-upgrades` enabled for security pockets; other updates applied manually (`apt upgrade`) |
+| Data drive | 500 GB HDD, ext4 |
+| Swap | 4 GiB |
+| External backup | 1 TB USB drive, encrypted Restic repository |
 
-### Data drive mount
+The server operates on demand rather than continuously.
 
-```
-# /etc/fstab
+See [System Maintenance](docs/operations/maintenance.md) and [Backup and Recovery](docs/operations/backup-recovery.md).
+
+### Data drive
+
+The persistent data drive is configured in `/etc/fstab`:
+
+~~~fstab
 UUID=<data-uuid> /home/frodo/hdd ext4 defaults,nofail 0 2
-```
+~~~
 
-- `nofail` keeps the host bootable if the drive dies.
-- The mount point is immutable while unmounted (`sudo chattr +i /home/frodo/hdd`, run before the first mount), so Docker cannot silently create directories on the system drive. A missing drive makes containers fail loudly instead.
-- Data lives under `/home/frodo/hdd/immich` and `/home/frodo/hdd/paperless` (owned by UID/GID 1000). Immich needs `.immich` marker files in its folders; it creates them itself on first start of an empty library.
-- Immich's PostgreSQL data lives in `stacks/immich/postgres` on the system drive (NVMe), not on the data drive. Back it up with a database dump, not a file copy of the running database.
-- Always use absolute data paths in compose files. Desktop auto-mount paths under `/run/media/...` are RAM-backed and disappear on reboot.
+The mount point is immutable while unmounted, preventing applications from silently writing to the system drive when the data drive is unavailable.
+
+Immich and Paperless application data reside on the data drive. Immich's PostgreSQL data resides on the system drive.
+
+Use absolute persistent storage paths in Compose configurations. Avoid desktop-managed mount paths under `/run/media/`.
+
+Immich requires its `.immich` storage marker files.
 
 ## Network and exposure
 
-| Service | Container | Published binding | Intended access path |
-| :--- | :--- | :--- | :--- |
-| Immich | `immich_server` | `<tailscale-ip>:2283` | tailnet |
-| Paperless-ngx | `paperless-webserver` | `<tailscale-ip>:8010` | tailnet |
-| Stirling-PDF | `stirling-pdf` | `<tailscale-ip>:8080` | tailnet |
-| AnythingLLM | `anythingllm` | `<tailscale-ip>:3001` | tailnet |
-| Portainer | `portainer` | `<tailscale-ip>:9443` | tailnet |
-| Uptime Kuma | `uptime-kuma` | `<tailscale-ip>:3002` | tailnet |
-| Caddy | `caddy_proxy` | none | `web_net` only |
-| Nginx | `static_website` | none | `web_net` only |
-| cloudflared | `cloudflare_tunnel` | none | outbound only |
-| Ollama (native) | n/a | `*:11434` | firewall: general Tailnet allowance and explicit AnythingLLM subnet allowance |
-| Remote desktop (native) | n/a | `*:3389` | firewall: `tailscale0` only |
+| Service | Binding | Intended access |
+|---|---|---|
+| OpenSSH | `*:22` | Authorized Tailnet client |
+| Immich | `<tailscale-ip>:2283` | Tailnet |
+| AnythingLLM | `<tailscale-ip>:3001` | Tailnet |
+| Uptime Kuma | `<tailscale-ip>:3002` | Tailnet |
+| Paperless-ngx | `<tailscale-ip>:8010` | Tailnet |
+| Stirling-PDF | `<tailscale-ip>:8080` | Tailnet |
+| Portainer | `<tailscale-ip>:9443` | Tailnet |
+| Ollama | `*:11434` | Local clients and permitted Docker subnet |
+| Caddy and Nginx | No published ports | Internal web network |
+| cloudflared | No published ports | Outbound tunnel |
 
-Supporting containers (PostgreSQL, Redis/Valkey, Immich machine learning) publish no ports.
+Supporting database, cache and machine-learning containers publish no host ports.
 
-### Firewall (UFW)
+GNOME Remote Desktop is disabled.
 
-Default: deny incoming, allow outgoing.
+UFW, Tailnet access policies and Docker port bindings provide layered network restrictions. See [Network Security](docs/security/network-security.md) for configuration details, validation results and limitations.
 
-```
-allow in on tailscale0
-allow in on tailscale0 to any port 3389 proto tcp
-allow from <anythingllm-subnet> to any port 11434 proto tcp   # AnythingLLM to Ollama
-```
-
-Docker inserts its own iptables rules for published ports and bypasses UFW, so those ports are restricted by their bind address in the compose files, not by UFW. Pin the AnythingLLM network subnet in its compose file so the Ollama rule cannot silently stop matching if the network is recreated.
-
-### SSH
+### SSH hardening
 
 `/etc/ssh/sshd_config.d/10-hardening.conf`:
 
-```
+~~~text
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin no
 AllowUsers frodo
 MaxAuthTries 3
-```
+~~~
 
-Port 22 has no dedicated firewall allowance; intended remote access is through the general `tailscale0` allow rule.
+Remote administration uses standard OpenSSH over Tailscale.
 
 ## Deployment
 
-Stacks are plain Docker Compose projects deployed from this repository, with one exception. The `website-tunnel` stack (cloudflared, Caddy, Nginx) runs from a copy of its compose file inside Portainer's data directory (Compose project `2`, shown in Portainer as an externally created stack with limited control). Its tunnel token lives in the environment files next to that copy, not in git. The compose file in this repository is a reference copy; the live stack runs the same pinned images, so compare the two after any change and update both.
+Application stacks use Docker Compose.
+
+The live website stack is managed through a separate Compose copy in Portainer's data directory. The repository contains its reference configuration.
+
+Keep the reference and live configurations synchronized. Tunnel credentials remain outside Git.
+
+Docker startup depends on the availability of the Tailscale address. See [systemd configuration](systemd/README.md).
 
 ## Verification
 
-Run these after any change and compare with the tables above:
+After relevant infrastructure changes, inspect service availability, network bindings and persistent storage:
 
-```bash
+~~~bash
 docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
-sudo ss -tlnp | grep -v '127.0.0'
+sudo ss -tlnp
 sudo ufw status numbered
 sudo sshd -T | grep -E '^(passwordauthentication|permitrootlogin|allowusers|maxauthtries) '
 findmnt /home/frodo/hdd
-curl -sI https://<public-hostname> | head -1
-```
+curl -sI "https://<public-hostname>" | head -1
+~~~
 
-Expected: no container published on `0.0.0.0`, the data drive mounted from its own device, and the public site returning HTTP 200.
+Replace `<public-hostname>` with the configured website hostname before running the final command.
 
-The commands above inspect configuration and selected service availability. They do not independently establish external reachability restrictions, effective Tailnet ACLs or grants, or complete Docker network isolation.
+Compare results with the intended configuration. Verify authorized remote connectivity separately when network-related components change.
 
-## Known gaps
+These checks do not establish comprehensive network isolation or application functionality.
 
-See the roadmap in [README.md](README.md): backups, remaining image pinning, external uptime checks, disk encryption.
+See [Security Validation](docs/security/security-validation.md) for the assessment methodology.
 
-## Related repositories and security guidance
+## Related documentation
 
+- [Security Policy](SECURITY.md)
+- [Network Security](docs/security/network-security.md)
+- [System Maintenance](docs/operations/maintenance.md)
+- [Backup and Recovery](docs/operations/backup-recovery.md)
 - [Shared AI services](https://github.com/AurelSto/local-ai)
 - [AI development environment](https://github.com/AurelSto/local-ai-dev)
-- [Security policy](SECURITY.md)
-- [Security validation](docs/security/security-validation.md)
