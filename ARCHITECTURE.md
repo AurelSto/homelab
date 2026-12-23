@@ -35,6 +35,27 @@ The public website uses an outbound Cloudflare Tunnel. TLS terminates at Cloudfl
 
 Private applications are accessed through Tailscale.
 
+## Remote power management
+
+The router and smart plug remain available while the server is off. Dynamic DNS provides the address of the router's WireGuard endpoint. The phone uses this tunnel to reach the plug's authenticated local web interface. The router reserves the plug's LAN address through DHCP. Shelly Cloud is disabled.
+
+~~~mermaid
+flowchart TD
+    Phone[Android phone] -->|WireGuard via DDNS| Router[TP-Link Archer BE230]
+    Router -->|Authenticated local access| Shelly[Shelly Plug S Gen3]
+    Shelly -->|AC power restored| HP[HP ProDesk 400 G6 SFF]
+    HP --> BIOS[Automatic BIOS power-on]
+    BIOS --> Ubuntu[Ubuntu starts]
+    Ubuntu --> TS[Tailscale connects]
+    Phone -->|Tailscale and SSH after boot| Ubuntu
+~~~
+
+The phone routes the home LAN subnet through WireGuard. This route covers more than the plug. The plug still requires its own credentials. Remote startup depends on internet access at home, a reachable router and a working Wi-Fi connection to the plug.
+
+**Power safety:** Shut down Ubuntu cleanly and confirm the host is fully off before switching off the plug. A lost SSH session or a failed ping alone cannot confirm shutdown. Leave power connected if the host is suspended or its state is uncertain.
+
+Restoring power starts the host because the BIOS setting **After Power Loss** is set to **Power On**. Once Ubuntu starts, the phone switches from WireGuard to Tailscale for SSH administration through Termux.
+
 ## Host
 
 | Component | Configuration |
