@@ -1,10 +1,33 @@
 # Secret Scanning
 
-## Scanner setup
-
 Secret scanning complements manual review, credential protection and least privilege.
 
-The reference implementation uses Gitleaks 8.16.0. Check compatibility before using these commands with newer versions.
+## Automated controls
+
+Implemented on 2026-12-26 across homelab, local-ai and local-ai-dev:
+
+| Control | Implementation |
+|---|---|
+| Scanner | Gitleaks v8.30.1, checksum-verified release archive |
+| Local pre-commit | Shared executable hook scanning staged changes |
+| GitHub Actions | Full available Git history scanning |
+| Failure handling | Findings and scanner errors block the commit or fail the CI job |
+| Reporting | Raw scanner output suppressed |
+
+The local hooks are user-local and do not automatically transfer to new clones.
+CI push-triggered scanning was validated; pull request and manual triggers remain untested.
+
+One historical finding in homelab was reviewed and accepted through a fingerprint-specific exception. The original failure and successful retest are preserved in the execution evidence.
+
+### Validation evidence
+
+- [Initial CI validation](https://github.com/AurelSto/local-ai-dev/issues/20)
+- [Cross-repository CI validation](https://github.com/AurelSto/local-ai-dev/issues/21)
+- [Pre-commit validation](https://github.com/AurelSto/homelab/issues/33)
+
+## Historical manual scanner setup
+
+The following manual-audit commands document the historical Gitleaks 8.16.0 reference implementation. Verify syntax compatibility before using them with other versions.
 
 ~~~bash
 apt-get -s install gitleaks
@@ -120,6 +143,6 @@ Protect raw reports, including redacted reports and failed executions.
 
 Scanning does not establish exhaustive detection, coverage of unreachable objects or external copies, credential revocation or forensic erasure.
 
-Repeat assessments after relevant content, scanner or rule changes. Pre-commit and CI scanning remain planned controls.
+Repeat assessments after relevant content, scanner or rule changes. Pre-commit and CI scanning are implemented complementary controls. They do not replace manual review or establish exhaustive detection coverage.
 
 See [Security Validation](security-validation.md), [Git Privacy](git-privacy.md) and [Gitleaks](https://github.com/gitleaks/gitleaks).

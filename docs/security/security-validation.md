@@ -77,7 +77,7 @@ Historical acceptance does not establish current publication readiness.
 | Reboot persistence | Deferred |
 | Same-user credential isolation | Not established |
 | Token scope, expiry and rotation recovery | Incompletely verified |
-| Automated secret scanning | Planned |
+| Automated secret scanning | Implemented and validated with limitations; see [Secret Scanning](secret-scanning.md) |
 | Forensic erasure and exhaustive detection | Not established |
 
 Reassess limitations when deployment configuration or threat assumptions change.

@@ -82,7 +82,7 @@ History rewriting requires explicit authorization and recovery preparation.
 - The public website has no Cloudflare Access policy.
 - External notification topics must remain private.
 - Credential retrieval and recent security changes require post-reboot validation.
-- Automated repository secret scanning remains a planned control.
+- Automated secret scanning is implemented across the three engineering repositories. Local hooks are bypassable, and CI scanning does not prevent initial publication.
 - Full database restoration and disaster recovery remain untested.
 
 Accepted risks must be reassessed when deployment configuration, dependencies or threat assumptions change.
