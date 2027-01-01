@@ -85,7 +85,9 @@ The centralized engineering project manages testing, development activities, ris
 
 See [repository issues](https://github.com/AurelSto/homelab/issues) and the private [Engineering Project](https://github.com/users/AurelSto/projects/1).
 
-Remaining improvements include image pinning, independent external monitoring, storage encryption, automated security scanning and comprehensive recovery validation.
+Remaining improvements include image pinning, independent external monitoring, storage encryption and comprehensive recovery validation.
+
+Automated secret scanning is implemented across the three engineering repositories. See [Secret Scanning](docs/security/secret-scanning.md).
 
 ## Related repositories
 

@@ -63,7 +63,7 @@ Restoring power starts the host because the BIOS setting **After Power Loss** is
 | Hardware | HP ProDesk 400 G6 SFF |
 | CPU | Intel Core i5-9500 |
 | RAM | 32 GB DDR4 |
-| GPU | Integrated Intel UHD 630; AI inference is CPU-only |
+| GPU | Integrated Intel UHD 630; NVIDIA T1000 8 GB temporarily removed |
 | Operating system | Ubuntu 26.04.1 LTS |
 | System drive | 256 GB NVMe, ext4 |
 | Data drive | 500 GB HDD, ext4 |
@@ -71,6 +71,8 @@ Restoring power starts the host because the BIOS setting **After Power Loss** is
 | External backup | 1 TB USB drive, encrypted Restic repository |
 
 The server operates on demand rather than continuously.
+
+On 2026-12-28, the NVIDIA T1000 was detected by `nvidia-smi` with 8192 MiB VRAM and driver version 620.73.04. Ollama recognized it as a CUDA device. The card has since been temporarily removed. GPU inference requires revalidation after reinstallation.
 
 See [System Maintenance](docs/operations/maintenance.md) and [Backup and Recovery](docs/operations/backup-recovery.md).
 

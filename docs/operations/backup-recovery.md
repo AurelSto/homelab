@@ -131,7 +131,7 @@ Earlier failed backup attempts were retained as separate execution records.
 
 - Full database restoration and disaster recovery have not been tested.
 - Repository integrity checks did not include a complete read of all stored backup data.
-- Offline password recovery has not been exercised.
+- Independent recovery password availability was confirmed on 2026-12-26. Repository access using that copy has not been tested.
 - Snapshot retention and pruning remain undefined.
 - The backup drive is stored locally; off-site redundancy is not implemented.
 - Manual execution depends on regular operator participation.
